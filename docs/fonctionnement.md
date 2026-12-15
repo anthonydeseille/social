@@ -49,7 +49,14 @@ flowchart TD
 Légende : orange = appel payant à Claude, vert = code et base de données (gratuit), rouge = sortie en erreur.
 
 La page web (`/`, fichiers statiques sans framework) envoie la question et le profil à
-`POST /api/questions` (sans date de référence : la situation est évaluée à la date du jour), puis
+`POST /api/questions/flux` (sans date de référence : la situation est évaluée à la date du jour).
+Le serveur y annonce chaque étape avant de la commencer (événements `etape` : reformulation,
+recherche, rédaction), et la page remplace son message d'attente à chaque annonce (`flux.js`), au lieu
+d'un message fixe pendant jusqu'à une minute. Arrive ensuite la réponse (événement `reponse`, le même
+contenu que `POST /api/questions`, toujours disponible) ou l'erreur (événement `erreur`, statut et
+message). Une demande invalide, le budget ou le quota atteints sont refusés avant le flux, par une
+réponse HTTP d'erreur. Si la page est fermée en cours de route, le traitement s'arrête à l'annonce de
+l'étape suivante : la rédaction, payante, n'est pas lancée (issue `abandonnee`). La page
 affiche la réponse avec ses citations : un clic sur une citation ouvre le texte de l'article
 (`GET /api/articles/{id}`). La réponse, écrite en Markdown par le modèle, est mise en forme par la
 page (`markdown.js` : titres, gras, listes, tableaux), sans bibliothèque et sans jamais interpréter de
@@ -135,7 +142,7 @@ profil). Seul `/actuator/health` est exposé par défaut ; `/actuator/info`, `/a
 
 | Métrique | Étiquettes | Ce qu'elle suit |
 |---|---|---|
-| `droits.questions` | issue : repondue, aucun_article, refus, tronquee, indisponible, invalide, erreur | issue de chaque question qui atteint le service (le quota et la validation du corps de requête refusent avant) |
+| `droits.questions` | issue : repondue, aucun_article, refus, tronquee, indisponible, invalide, abandonnee (page fermée avant la fin), erreur | issue de chaque question qui atteint le service (le quota et la validation du corps de requête refusent avant) |
 | `droits.questions.etape` | etape : reformulation, recherche, redaction ; error : none ou l'exception | durée de chaque étape |
 | `droits.assistant.appels` | fournisseur : claude, ollama ; etape ; issue : succes, refus, tronquee, illisible (Ollama), erreur | appels au modèle |
 | `droits.assistant.jetons` | fournisseur, etape, sens : entree, sortie | jetons consommés (le coût, pour Claude) |

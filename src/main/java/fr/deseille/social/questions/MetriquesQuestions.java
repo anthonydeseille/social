@@ -17,7 +17,7 @@ import org.springframework.stereotype.Component;
  * jetons, étiquetés par étape ou par issue.
  * <ul>
  *   <li>{@code droits.questions} (issue) : repondue, aucun_article, refus, tronquee, indisponible,
- *       invalide, erreur ;</li>
+ *       invalide, abandonnee (client parti avant la fin), erreur ;</li>
  *   <li>{@code droits.questions.etape} (etape) : durée de reformulation, recherche, rédaction ;</li>
  *   <li>{@code droits.assistant.appels} (fournisseur, etape, issue) : succes, refus, tronquee,
  *       illisible, erreur ;</li>

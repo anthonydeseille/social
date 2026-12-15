@@ -58,7 +58,7 @@ automatiquement, comparé à l'historique, tracé en production et corrigé à p
 2. **Retrouver l'IDCC** à partir de l'entreprise (SIRET) ou du nom de la convention.
    - Par le nom, le SIREN ou le SIRET de l'entreprise ✅ (annuaire public des entreprises, `/api/entreprises`, choix dans la page). À faire : par le nom de la convention, et proposer les conventions intégrées les plus proches quand celle de l'entreprise ne l'est pas.
 3. **Interface web** : profil gardé dans le navigateur, question, réponse avec citations cliquables.
-   - Première version minimale ✅ (`src/main/resources/static`) ; à enrichir (calculateur d'indemnité, retours « utile / pas utile »).
+   - Première version minimale ✅ (`src/main/resources/static`) ; étape en cours affichée pendant l'attente ✅ (flux d'événements, `POST /api/questions/flux`) ; à enrichir (questions d'exemple, profil replié une fois rempli, retours « utile / pas utile »).
 4. **Mise à jour planifiée du corpus** et affichage des changements.
 5. **Mise en ligne** : hébergement, limitation par client, absence de journalisation des profils, mentions « information générale, pas un conseil juridique ».
    - Déploiement local dans Kubernetes ✅ (k3d, `deploy/`, `docs/deploiement-local.md`) : image, Postgres, ingestion en Job, manifestes validés par le CI. À suivre : diagnostic par k8sgpt et plugins k9s.

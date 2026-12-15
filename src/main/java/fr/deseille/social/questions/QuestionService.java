@@ -19,6 +19,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -80,13 +81,23 @@ public class QuestionService {
         metriques.consignes(assistant.modele(), assistant.consignes());
     }
 
-    /**
-     * Toute question est comptée dans {@code droits.questions}, y compris quand elle échoue :
-     * invalide (requête refusée), indisponible (modèle), erreur (imprévue).
-     */
     public ReponseQuestion repondre(String question, ProfilSalarie profil) {
+        return repondre(question, profil, etape -> { });
+    }
+
+    /**
+     * Idem, en annonçant chaque étape à {@code suivi} avant de la commencer ; {@code suivi} peut lever
+     * {@link QuestionAbandonneeException} pour arrêter le traitement (client parti).
+     * <p>
+     * Toute question est comptée dans {@code droits.questions}, y compris quand elle échoue :
+     * invalide (requête refusée), indisponible (modèle), abandonnee (client parti), erreur (imprévue).
+     */
+    public ReponseQuestion repondre(String question, ProfilSalarie profil, Consumer<EtapeQuestion> suivi) {
         try {
-            return traiter(question, profil);
+            return traiter(question, profil, suivi);
+        } catch (QuestionAbandonneeException e) {
+            metriques.question("abandonnee");
+            throw e;
         } catch (AssistantIndisponibleException e) {
             metriques.question("indisponible");
             throw e;
@@ -102,7 +113,7 @@ public class QuestionService {
         }
     }
 
-    private ReponseQuestion traiter(String questionSaisie, ProfilSalarie profilSaisi) {
+    private ReponseQuestion traiter(String questionSaisie, ProfilSalarie profilSaisi, Consumer<EtapeQuestion> suivi) {
         // Garde-fous d'entrée, avant tout appel payant : tentative d'injection refusée, données
         // personnelles du texte libre retirées (le modèle reçoit le texte masqué)
         refuserInjection(questionSaisie);
@@ -117,6 +128,7 @@ public class QuestionService {
 
         // Le modèle raisonne à la date de référence : la recherche et l'applicabilité aussi
         LocalDate date = contexte.profil().dateReference();
+        suivi.accept(EtapeQuestion.REFORMULATION);
         List<String> requetes = metriques.chronometrer("reformulation", () -> {
             metriques.annoter("modele", assistant.modele());
             metriques.annoter("consignes", assistant.consignes().reformulation());
@@ -125,6 +137,7 @@ public class QuestionService {
             return r;
         });
 
+        suivi.accept(EtapeQuestion.RECHERCHE);
         List<ArticleDetail> articles = metriques.chronometrer("recherche", () -> {
             List<ArticleDetail> a = articles(question, requetes, profil.idcc(), date);
             metriques.annoter("articles", a.size());
@@ -136,6 +149,7 @@ public class QuestionService {
             return sansArticle(question, contexte, requetes, calcul);
         }
 
+        suivi.accept(EtapeQuestion.REDACTION);
         Assistant.Reponse reponse = metriques.chronometrer("redaction", () -> {
             metriques.annoter("modele", assistant.modele());
             metriques.annoter("consignes", assistant.consignes().redaction());

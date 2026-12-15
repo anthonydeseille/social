@@ -188,6 +188,43 @@ class QuestionsIT {
     }
 
     @Test
+    void flux_annonce_les_etapes_puis_la_reponse() throws Exception {
+        var reponse = mvc.post().uri("/api/questions/flux").contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM).content("""
+                {"question": "Combien de temps dure ma période d'essai ?", "profil": {"idcc": 7777}}
+                """).exchange();
+
+        assertThat(reponse).hasStatusOk().hasContentTypeCompatibleWith(MediaType.TEXT_EVENT_STREAM);
+        String flux = reponse.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(flux).containsSubsequence(
+                "event:etape", "\"etape\":\"reformulation\"",
+                "event:etape", "\"etape\":\"recherche\"",
+                "event:etape", "\"etape\":\"redaction\"",
+                "event:reponse", "KALIARTI000000000071");
+        assertThat(flux).doesNotContain("event:erreur");
+    }
+
+    @Test
+    void flux_modele_indisponible_en_evenement_erreur() throws Exception {
+        var reponse = mvc.post().uri("/api/questions/flux").contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM).content("""
+                {"question": "Ma période d'essai en cas de panne ?", "profil": {}}
+                """).exchange();
+
+        String flux = reponse.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(flux).containsSubsequence("\"etape\":\"redaction\"", "event:erreur", "\"status\":503",
+                "indisponible");
+        assertThat(flux).doesNotContain("event:reponse", "panne simulée");
+    }
+
+    @Test
+    void flux_demande_invalide_refusee_avant_le_flux() {
+        assertThat(mvc.post().uri("/api/questions/flux").contentType(MediaType.APPLICATION_JSON)
+                .accept(MediaType.TEXT_EVENT_STREAM).content("{\"question\": \" \", \"profil\": {}}"))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
     void metriques_exposees_sans_donnee_personnelle() {
         assertThat(mvc.post().uri("/api/questions").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"question\": \"Ma période d'essai ?\", \"profil\": {\"idcc\": 7777}}")).hasStatusOk();

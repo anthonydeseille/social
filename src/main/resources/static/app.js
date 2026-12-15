@@ -202,6 +202,33 @@ const MESSAGES = {
   503: "Le service de réponse est momentanément indisponible. Réessayez dans quelques minutes."
 };
 
+/**
+ * Lit le flux de la question : chaque étape remplace le message d'attente, puis la réponse ou
+ * l'erreur s'affiche. Renvoie false si le flux s'arrête sans l'une ni l'autre (connexion coupée).
+ */
+async function suivreFlux(reponse, attente) {
+  const lecture = reponse.body.getReader();
+  const decodeur = new TextDecoder();
+  const lecteur = Flux.lecteur();
+  for (;;) {
+    const { value, done } = await lecture.read();
+    const evenements = lecteur.ajouter(done ? decodeur.decode() + "\n\n" : decodeur.decode(value, { stream: true }));
+    for (const evenement of evenements) {
+      if (evenement.nom === "etape") {
+        attente.textContent = Flux.libelleEtape(evenement.donnees.etape);
+      } else if (evenement.nom === "reponse") {
+        afficherReponse(evenement.donnees);
+        return true;
+      } else if (evenement.nom === "erreur") {
+        const { status, detail } = evenement.donnees;
+        afficherErreur(status === 400 && detail ? detail : (MESSAGES[status] || "Une erreur est survenue. Réessayez plus tard."));
+        return true;
+      }
+    }
+    if (done) return false;
+  }
+}
+
 formulaire.addEventListener("submit", async e => {
   e.preventDefault();
   const question = document.getElementById("question").value.trim();
@@ -222,10 +249,11 @@ formulaire.addEventListener("submit", async e => {
   document.getElementById("reponse").replaceChildren();
   bouton.disabled = true;
   attente.hidden = false;
+  attente.textContent = "Envoi de la question…";
   try {
-    const reponse = await fetch("/api/questions", {
+    const reponse = await fetch("/api/questions/flux", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "Accept": "text/event-stream" },
       body: JSON.stringify({ question, profil })
     });
     if (!reponse.ok) {
@@ -234,7 +262,9 @@ formulaire.addEventListener("submit", async e => {
       afficherErreur(reponse.status === 400 && detail ? detail : (MESSAGES[reponse.status] || "Une erreur est survenue. Réessayez plus tard."));
       return;
     }
-    afficherReponse(await reponse.json());
+    if (!(await suivreFlux(reponse, attente))) {
+      afficherErreur("La connexion a été interrompue avant la réponse. Réessayez.");
+    }
   } catch {
     afficherErreur("Impossible de joindre le service. Vérifiez votre connexion et réessayez.");
   } finally {

@@ -1,6 +1,7 @@
 package fr.deseille.social.questions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -25,6 +26,7 @@ import fr.deseille.social.questions.QuestionService.ReponseQuestion;
 import fr.deseille.social.recherche.RechercheService;
 import fr.deseille.social.recherche.RechercheService.Resultat;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
@@ -369,5 +371,51 @@ class QuestionServiceTest {
         assertThat(reponse.refus()).isTrue();
         assertThat(registre.counter("droits.questions", "issue", "refus").count()).isEqualTo(1.0);
         assertThat(reponse.avertissements()).last().asString().contains("n'a pas pu être traitée");
+    }
+
+    @Test
+    void etapes_annoncees_dans_l_ordre_avant_d_etre_commencees() {
+        List<EtapeQuestion> annoncees = new ArrayList<>();
+        when(assistant.reformuler(anyString(), any())).thenAnswer(i -> {
+            assertThat(annoncees).containsExactly(EtapeQuestion.REFORMULATION);
+            return List.of("q");
+        });
+        when(rechercheService.rechercher("q", 1486, true, 10, DATE)).thenReturn(List.of(resultat("A", 1)));
+        when(assistant.rediger(anyString(), any(), any(), any())).thenAnswer(i -> {
+            assertThat(annoncees).containsExactly(EtapeQuestion.REFORMULATION, EtapeQuestion.RECHERCHE,
+                    EtapeQuestion.REDACTION);
+            return new Reponse(List.of(), false, false);
+        });
+
+        service.repondre("question", PROFIL, annoncees::add);
+
+        assertThat(annoncees).containsExactly(EtapeQuestion.REFORMULATION, EtapeQuestion.RECHERCHE,
+                EtapeQuestion.REDACTION);
+    }
+
+    @Test
+    void sans_article_pas_de_redaction_annoncee() {
+        List<EtapeQuestion> annoncees = new ArrayList<>();
+        when(assistant.reformuler(anyString(), any())).thenReturn(List.of("q"));
+
+        service.repondre("question", PROFIL, annoncees::add);
+
+        assertThat(annoncees).containsExactly(EtapeQuestion.REFORMULATION, EtapeQuestion.RECHERCHE);
+    }
+
+    @Test
+    void client_parti_pas_de_redaction_payee() {
+        when(assistant.reformuler(anyString(), any())).thenReturn(List.of("q"));
+        when(rechercheService.rechercher("q", 1486, true, 10, DATE)).thenReturn(List.of(resultat("A", 1)));
+
+        assertThatThrownBy(() -> service.repondre("question", PROFIL, etape -> {
+            if (etape == EtapeQuestion.REDACTION) {
+                throw new QuestionAbandonneeException(new java.io.IOException("connexion fermée"));
+            }
+        })).isInstanceOf(QuestionAbandonneeException.class);
+
+        verify(assistant, never()).rediger(anyString(), any(), any(), any());
+        assertThat(registre.counter("droits.questions", "issue", "abandonnee").count()).isEqualTo(1.0);
+        assertThat(registre.counter("droits.questions", "issue", "erreur").count()).isZero();
     }
 }
