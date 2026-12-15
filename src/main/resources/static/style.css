@@ -96,3 +96,7 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog h2 { margin: 4px 0; font-size: 1.25rem; }
 .fermer { float: right; background: none; color: var(--gris); font-size: 1.5rem; padding: 0 6px; }
 .texte-article { white-space: pre-line; max-height: 60vh; overflow-y: auto; }
+.attente { display: inline-flex; align-items: center; gap: 8px; }
+.attente::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulsation 1.2s ease-in-out infinite; }
+@keyframes pulsation { 50% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .attente::before { animation: none; } }
